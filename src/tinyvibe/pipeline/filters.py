@@ -72,9 +72,13 @@ def should_keep_thread(
     allow_groups: bool = False,
 ) -> bool:
     """Filter out group chats (by default) and apply optional thread title allowlist."""
-    thread_type = thread_data.get("thread_type", "Regular")
-    if not allow_groups and thread_type != "Regular":
-        return False
+    if not allow_groups:
+        thread_type = thread_data.get("thread_type")
+        if thread_type is not None and thread_type != "Regular":
+            return False
+        participants = thread_data.get("participants")
+        if isinstance(participants, list) and len(participants) > 2:
+            return False
 
     if allowed_threads is not None:
         title = fix_encoding(thread_data.get("title", "")).strip()

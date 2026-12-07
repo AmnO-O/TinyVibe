@@ -1,5 +1,6 @@
 # Private chat data & outputs (NEVER commit personal logs)
 data/
+facebook-*/
 
 # Model weights & checkpoints
 *.pt

@@ -24,6 +24,25 @@ def split_sessions(
     return sessions
 
 
+def chunk_session(
+    session: list[Message],
+    max_turns: int = 16,
+    overlap_turns: int = 4,
+) -> list[list[Message]]:
+    """Split long sessions into overlapping windows so context fits max_seq_len."""
+    if max_turns <= 0 or len(session) <= max_turns:
+        return [session]
+
+    step = max(1, max_turns - max(0, overlap_turns))
+    chunks: list[list[Message]] = []
+    for start in range(0, len(session), step):
+        window = session[start : start + max_turns]
+        chunks.append(window)
+        if start + max_turns >= len(session):
+            break
+    return chunks
+
+
 def to_chatml_session(
     session: list[Message],
     me_name: str,

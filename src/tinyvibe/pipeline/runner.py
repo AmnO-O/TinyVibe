@@ -6,8 +6,21 @@ import argparse
 import json
 from pathlib import Path
 
-from tinyvibe.pipeline.filters import extract_message, merge_turns, should_keep_thread
-from tinyvibe.pipeline.formatter import split_sessions, to_chatml_session, train_val_split
+from tinyvibe.pipeline.filters import extract_message, fix_encoding, merge_turns, should_keep_thread
+from tinyvibe.pipeline.formatter import chunk_session, split_sessions, to_chatml_session, train_val_split
+
+
+def _build_system_prompt(
+    thread_data: dict,
+    system_prompt: str | None,
+    include_partner: bool,
+) -> str | None:
+    parts = [system_prompt] if system_prompt else []
+    if include_partner:
+        partner = fix_encoding(thread_data.get("title", "")).strip()
+        if partner and partner != "Facebook User":
+            parts.append(f"Đang nhắn với: {partner}")
+    return "\n".join(parts) if parts else None
 
 
 def process_thread(
@@ -17,7 +30,10 @@ def process_thread(
     allow_groups: bool = False,
     max_gap_ms: int = 120_000,
     session_gap_ms: int = 4 * 3600 * 1000,
+    max_turns: int = 16,
+    overlap_turns: int = 4,
     system_prompt: str | None = None,
+    include_partner: bool = False,
 ) -> list[dict]:
     """Run all pipeline filters and formatters on a single Messenger thread dict."""
     if not should_keep_thread(thread_data, allowed_threads=allowed_threads, allow_groups=allow_groups):
@@ -27,12 +43,14 @@ def process_thread(
     cleaned = [m for raw in raw_messages if (m := extract_message(raw)) is not None]
     turns = merge_turns(cleaned, max_gap_ms=max_gap_ms)
     sessions = split_sessions(turns, session_gap_ms=session_gap_ms)
+    effective_prompt = _build_system_prompt(thread_data, system_prompt, include_partner)
 
     samples = []
     for session in sessions:
-        sample = to_chatml_session(session, me_name=me_name, system_prompt=system_prompt)
-        if sample is not None:
-            samples.append(sample)
+        for window in chunk_session(session, max_turns=max_turns, overlap_turns=overlap_turns):
+            sample = to_chatml_session(window, me_name=me_name, system_prompt=effective_prompt)
+            if sample is not None:
+                samples.append(sample)
     return samples
 
 
@@ -50,7 +68,10 @@ def run_pipeline(
     val_ratio: float = 0.1,
     allowed_threads: set[str] | None = None,
     allow_groups: bool = False,
+    max_turns: int = 16,
+    overlap_turns: int = 4,
     system_prompt: str | None = None,
+    include_partner: bool = False,
 ) -> tuple[int, int]:
     """Process all message_*.json files under input_dir and write train/val JSONL."""
     samples: list[dict] = []
@@ -63,7 +84,10 @@ def run_pipeline(
                 me_name=me_name,
                 allowed_threads=allowed_threads,
                 allow_groups=allow_groups,
+                max_turns=max_turns,
+                overlap_turns=overlap_turns,
                 system_prompt=system_prompt,
+                include_partner=include_partner,
             )
         )
 
@@ -80,6 +104,9 @@ def main() -> None:
     parser.add_argument("--me", type=str, required=True, help="Your exact Facebook display name.")
     parser.add_argument("--val-ratio", type=float, default=0.1, help="Validation split ratio.")
     parser.add_argument("--allow-groups", action="store_true", help="Include RegularGroup threads.")
+    parser.add_argument("--include-partner", action="store_true", help="Add partner name to system prompt.")
+    parser.add_argument("--max-turns", type=int, default=16, help="Max turns per chunked session.")
+    parser.add_argument("--overlap-turns", type=int, default=4, help="Overlapping turns between chunks.")
     parser.add_argument("--threads", nargs="*", default=None, help="Optional list of allowed thread titles.")
     args = parser.parse_args()
 
@@ -91,6 +118,9 @@ def main() -> None:
         val_ratio=args.val_ratio,
         allowed_threads=allowed,
         allow_groups=args.allow_groups,
+        max_turns=args.max_turns,
+        overlap_turns=args.overlap_turns,
+        include_partner=args.include_partner,
     )
     print(f"Done: {n_train} train sessions, {n_val} val sessions -> {args.output}")
 

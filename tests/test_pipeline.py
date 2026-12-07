@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tinyvibe.pipeline import (
     Message,
+    chunk_session,
     extract_message,
     fix_encoding,
     merge_turns,
@@ -52,12 +53,15 @@ def test_extract_message_handles_unsent_calls_and_media() -> None:
 
 
 def test_should_keep_thread_filters_groups_and_allowlist() -> None:
-    dm = {"title": _mojibake("Minh Anh"), "thread_type": "Regular"}
+    dm = {"title": _mojibake("Minh Anh"), "thread_type": "Regular", "participants": [{"name": "A"}, {"name": "B"}]}
     group = {"title": _mojibake("Nhóm Lẩu"), "thread_type": "RegularGroup"}
+    group_by_count = {"title": _mojibake("Nhóm Lớp"), "participants": [{"name": "A"}, {"name": "B"}, {"name": "C"}]}
 
     assert should_keep_thread(dm) is True
     assert should_keep_thread(group) is False
+    assert should_keep_thread(group_by_count) is False
     assert should_keep_thread(group, allow_groups=True) is True
+    assert should_keep_thread(group_by_count, allow_groups=True) is True
     assert should_keep_thread(dm, allowed_threads={"Minh Anh"}) is True
     assert should_keep_thread(dm, allowed_threads={"Người Khác"}) is False
 
@@ -116,3 +120,25 @@ def test_run_pipeline_end_to_end(tmp_path: Path) -> None:
     assert len(all_rows) == 2
     assert any(m["content"] == "[ảnh]" for row in all_rows for m in row["messages"])
     assert len(process_thread({"thread_type": "RegularGroup", "messages": []}, me_name="Nam")) == 0
+
+
+def test_chunk_session_and_include_partner() -> None:
+    session = [
+        Message(sender="Bạn" if i % 2 == 0 else "Nam", timestamp_ms=i * 1000, text=f"m{i}")
+        for i in range(10)
+    ]
+    windows = chunk_session(session, max_turns=6, overlap_turns=2)
+    assert len(windows) == 2
+    assert len(windows[0]) == 6
+    assert windows[1][0].text == "m4"
+
+    thread = {
+        "title": _mojibake("Minh Anh"),
+        "participants": [{"name": "Nam"}, {"name": _mojibake("Minh Anh")}],
+        "messages": [
+            {"sender_name": "Nam", "timestamp_ms": 2000, "content": "oke"},
+            {"sender_name": _mojibake("Minh Anh"), "timestamp_ms": 1000, "content": "đi ko"},
+        ],
+    }
+    samples = process_thread(thread, me_name="Nam", include_partner=True)
+    assert samples[0]["messages"][0] == {"role": "system", "content": "Đang nhắn với: Minh Anh"}

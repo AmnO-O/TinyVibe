@@ -8,11 +8,12 @@ from tinyvibe.pipeline.filters import (
     scrub_pii,
     should_keep_thread,
 )
-from tinyvibe.pipeline.formatter import split_sessions, to_chatml_session, train_val_split
+from tinyvibe.pipeline.formatter import chunk_session, split_sessions, to_chatml_session, train_val_split
 from tinyvibe.pipeline.runner import process_thread, run_pipeline
 
 __all__ = [
     "Message",
+    "chunk_session",
     "extract_message",
     "fix_encoding",
     "merge_turns",
