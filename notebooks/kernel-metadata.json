@@ -1,5 +1,5 @@
 {
-  "id": "amnpham/tinyvibe-train-t4",
+  "id": "ieltsmater/tinyvibe-train-t4",
   "title": "tinyvibe-train-t4",
   "code_file": "kaggle_train_t4.ipynb",
   "language": "python",
@@ -9,7 +9,7 @@
   "enable_tpu": false,
   "enable_internet": true,
   "dataset_sources": [
-    "amnpham/tinyvibe-data"
+    "ieltsmater/tinyvibe-data"
   ],
   "competition_sources": [],
   "kernel_sources": []
