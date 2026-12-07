@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 from typing import Any
 
@@ -98,6 +99,10 @@ def train(
     )
     print(f"Tokenized samples -> train: {len(train_ds)}, val: {len(val_ds)}")
 
+    local_rank = int(os.environ.get("LOCAL_RANK", 0))
+    world_size = int(os.environ.get("WORLD_SIZE", 1))
+    device_map: dict[str, int] | str = {"": local_rank} if torch.cuda.is_available() else "auto"
+
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
@@ -107,12 +112,16 @@ def train(
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
         quantization_config=bnb_config,
-        device_map="auto",
+        device_map=device_map,
         torch_dtype=torch.float16,
         trust_remote_code=True,
     )
     model.config.use_cache = False
-    model = prepare_model_for_kbit_training(model)
+    model = prepare_model_for_kbit_training(
+        model,
+        use_gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+    )
 
     lora_cfg = cfg["lora"]
     peft_config = LoraConfig(
@@ -143,6 +152,7 @@ def train(
         save_total_limit=2,
         fp16=train_cfg["fp16"],
         optim="paged_adamw_8bit",
+        ddp_find_unused_parameters=False if world_size > 1 else None,
         report_to="none",
         seed=train_cfg["seed"],
     )
@@ -155,9 +165,10 @@ def train(
         data_collator=make_pad_collator(tokenizer.pad_token_id),
     )
     trainer.train()
-    model.save_pretrained(out_dir)
-    tokenizer.save_pretrained(out_dir)
-    print(f"Saved LoRA adapter to {out_dir}")
+    if trainer.is_world_process_zero():
+        model.save_pretrained(out_dir)
+        tokenizer.save_pretrained(out_dir)
+        print(f"Saved LoRA adapter to {out_dir}")
 
 
 def main() -> None:
