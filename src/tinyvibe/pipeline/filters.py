@@ -8,6 +8,23 @@ from dataclasses import dataclass
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+84|0)(?:[\s.\-]?\d){8,10}(?!\d)")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _LONG_DIGITS_RE = re.compile(r"(?<!\d)\d{8,16}(?!\d)")
+_SYSTEM_NOISE_RE = re.compile(
+    r"^(?:"
+    r"Đã bày tỏ cảm xúc .+ về tin nhắn của bạn|"
+    r"Đã bỏ cảm xúc .+ về tin nhắn của bạn|"
+    r"Reacted .+ to your message|"
+    r".+ đã đặt biệt danh cho .+ thành .+|"
+    r"Bạn đã đặt biệt danh cho .+ thành .+|"
+    r".+ đã xóa biệt danh của .+|"
+    r".+ đã đổi chủ đề.*|"
+    r".+ đã đổi biểu tượng cảm xúc.*|"
+    r".+ đã ghim một tin nhắn.*|"
+    r"Bây giờ các bạn đã được kết nối trên Messenger\.?|"
+    r"You are now connected on Messenger\.?|"
+    r"Cuộc gọi (?:thoại|video) đã kết thúc\.?"
+    r")$",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +68,8 @@ def extract_message(raw_msg: dict) -> Message | None:
 
     content = fix_encoding(raw_msg.get("content", "")).strip()
     if content:
+        if _SYSTEM_NOISE_RE.match(content):
+            return None
         text = scrub_pii(content)
     elif raw_msg.get("photos") or raw_msg.get("videos"):
         text = "[ảnh]"

@@ -44,6 +44,26 @@ def test_scrub_pii_redacts_sensitive_fields() -> None:
 def test_extract_message_handles_unsent_calls_and_media() -> None:
     assert extract_message({"sender_name": "A", "timestamp_ms": 1, "is_unsent": True, "content": "hi"}) is None
     assert extract_message({"sender_name": "A", "timestamp_ms": 1, "type": "Call", "call_duration": 12}) is None
+    assert (
+        extract_message(
+            {
+                "sender_name": "A",
+                "timestamp_ms": 1,
+                "content": _mojibake("Đã bày tỏ cảm xúc 😢 về tin nhắn của bạn"),
+            }
+        )
+        is None
+    )
+    assert (
+        extract_message(
+            {
+                "sender_name": "A",
+                "timestamp_ms": 1,
+                "content": _mojibake("Bạn đã đặt biệt danh cho Minh thành Béo."),
+            }
+        )
+        is None
+    )
 
     photo_msg = extract_message({"sender_name": "A", "timestamp_ms": 1, "photos": [{"uri": "x.jpg"}]})
     assert photo_msg == Message(sender="A", timestamp_ms=1, text="[ảnh]")
