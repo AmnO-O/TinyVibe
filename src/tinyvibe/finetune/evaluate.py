@@ -88,9 +88,15 @@ def generate_reply(
             temperature=temperature,
             top_p=0.9,
             pad_token_id=tokenizer.eos_token_id,
+            stop_strings=["<|im_end|>", "<|im_start|>", "\nuser"],
+            tokenizer=tokenizer,
         )
     new_tokens = out[0][inputs["input_ids"].shape[1] :]
-    return tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
+    text = tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
+    for marker in ("\nuser", "<|im_end|>", "<|im_start|>"):
+        if marker in text:
+            text = text.split(marker, 1)[0].strip()
+    return text
 
 
 def main() -> None:

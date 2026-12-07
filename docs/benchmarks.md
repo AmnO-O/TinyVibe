@@ -27,17 +27,16 @@ Track quantitative metrics and qualitative texting "vibe" checks across training
 
 ---
 
-## 3. Track 2: QLoRA `Qwen/Qwen3.5-0.8B` on Kaggle T4 (Phase 4)
+## 3. Track 2: LoRA `Qwen/Qwen3.5-0.8B` on Kaggle 2x T4 (Phase 4)
 
-| Run | Quant / Dtype | LoRA (`r` / `alpha`) | Peak VRAM | Val Loss | Perplexity |
+| Run | Quant / Dtype | LoRA (`r` / `alpha`) | Train Time | Val Loss | Perplexity |
 | --- | --- | --- | --- | --- | --- |
-| `base` | `nf4` / `fp16` | `-` | `-` | `-` | `-` |
-| `tinyvibe-qlora` | `nf4` / `fp16` | `16 / 32` | `-` | `-` | `-` |
+| `base` | `fp16` | `-` | `-` | `4.1171` | `61.3785` |
+| `tinyvibe-lora-v8` | `fp16` (LoRA `fp32`) | `16 / 32` | `20m 31s` (`294` steps) | `2.8469` | `17.2338` |
 
 ### Qualitative Vibe Comparison (Anonymized)
 
 | Prompt (`user`) | Base `Qwen3.5-0.8B` | TinyVibe (Fine-Tuned) | Verdict |
 | --- | --- | --- | --- |
-| `"tối đi lẩu ko"` | `-` | `-` | `-` |
-| `"nay mệt quá"` | `-` | `-` | `-` |
-| `"[ảnh]"` | `-` | `-` | `-` |
+| `"tối đi ăn lẩu ko"` | Dài dòng kiểu trợ lý AI (*"Câu trả lời là: Có thể..."*) | Ngắn, đúng vibe (*"m đi ra r / chắc ra / :))"*) | Đúng chất nhưng bị trôi sang lượt `user` kế tiếp |
+| `"cuối tuần rảnh ko đi cf"` | Văn mẫu AI (*"Hiện tại, không có thông tin cụ thể..."*) | Tự nhiên (*":)) / đi đc / 🐧 / coi sao"*) | Cần thêm `stop_strings` lúc inference |

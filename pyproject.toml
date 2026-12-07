@@ -29,6 +29,7 @@ dev = [
 
 [project.scripts]
 tinyvibe-pipeline = "tinyvibe.pipeline.runner:main"
+tinyvibe-chat = "tinyvibe.serving.ui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
