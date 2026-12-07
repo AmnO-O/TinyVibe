@@ -87,6 +87,7 @@ def generate_reply(
             do_sample=True,
             temperature=temperature,
             top_p=0.9,
+            repetition_penalty=1.15,
             pad_token_id=tokenizer.eos_token_id,
             stop_strings=["<|im_end|>", "<|im_start|>", "\nuser"],
             tokenizer=tokenizer,

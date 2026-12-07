@@ -92,6 +92,7 @@ class TinyVibeEngine:
                 do_sample=temperature > 0,
                 temperature=max(temperature, 1e-5),
                 top_p=0.9,
+                repetition_penalty=1.15,
                 pad_token_id=self.tokenizer.eos_token_id,
                 stop_strings=["<|im_end|>", "<|im_start|>", "\nuser"],
                 tokenizer=self.tokenizer,

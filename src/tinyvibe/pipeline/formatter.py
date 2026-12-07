@@ -3,8 +3,18 @@
 from __future__ import annotations
 
 import random
+import re
 
 from tinyvibe.pipeline.filters import Message
+
+_PLACEHOLDER_RE = re.compile(r"\[(?:ảnh|sticker|voice|link|SĐT|EMAIL|SỐ_TK)\]")
+_HAS_WORD_RE = re.compile(r"[0-9A-Za-zÀ-ỹ]")
+
+
+def _has_meaningful_text(text: str) -> bool:
+    """Return True if text contains at least one letter or digit outside placeholders."""
+    stripped = _PLACEHOLDER_RE.sub("", text)
+    return bool(_HAS_WORD_RE.search(stripped))
 
 
 def split_sessions(
@@ -48,11 +58,14 @@ def to_chatml_session(
     me_name: str,
     system_prompt: str | None = None,
     prefix_user_names: bool = False,
+    drop_icon_only_assistant: bool = True,
 ) -> dict | None:
     """Serialize a multi-turn session into ChatML format, or None if no valid pair exists."""
     raw_turns = []
     for msg in session:
         is_me = msg.sender == me_name
+        if is_me and drop_icon_only_assistant and not _has_meaningful_text(msg.text):
+            continue
         role = "assistant" if is_me else "user"
         content = f"{msg.sender}: {msg.text}" if (prefix_user_names and not is_me) else msg.text
         if raw_turns and raw_turns[-1]["role"] == role:

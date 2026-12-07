@@ -109,6 +109,12 @@ def test_merge_turns_and_session_formatting() -> None:
     }
     assert to_chatml_session(sessions[1], me_name="Nam") is None
 
+    icon_only = [
+        Message(sender="Ban", timestamp_ms=1000, text="alo"),
+        Message(sender="Nam", timestamp_ms=2000, text=":))\n<(\")"),
+    ]
+    assert to_chatml_session(icon_only, me_name="Nam") is None
+
 
 def test_run_pipeline_end_to_end(tmp_path: Path) -> None:
     raw_dir = tmp_path / "raw" / "inbox" / "friend_1"
