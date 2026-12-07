@@ -153,7 +153,7 @@ def train(
         per_device_eval_batch_size=train_cfg["per_device_train_batch_size"],
         gradient_accumulation_steps=train_cfg["gradient_accumulation_steps"],
         learning_rate=float(train_cfg["learning_rate"]),
-        warmup_ratio=train_cfg["warmup_ratio"],
+        warmup_steps=train_cfg["warmup_ratio"],
         lr_scheduler_type="cosine",
         logging_steps=train_cfg["logging_steps"],
         logging_first_step=True,
