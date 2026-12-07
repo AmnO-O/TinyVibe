@@ -9,12 +9,11 @@ from typing import Any
 
 import torch
 import yaml
-from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from peft import LoraConfig, get_peft_model
 from torch.utils.data import Dataset
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
-    BitsAndBytesConfig,
     Trainer,
     TrainingArguments,
 )
@@ -102,26 +101,36 @@ def train(
     local_rank = int(os.environ.get("LOCAL_RANK", 0))
     world_size = int(os.environ.get("WORLD_SIZE", 1))
     device_map: dict[str, int] | str = {"": local_rank} if torch.cuda.is_available() else "auto"
+    load_in_4bit: bool = cfg.get("load_in_4bit", False)
 
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
-    )
-    model = AutoModelForCausalLM.from_pretrained(
-        model_id,
-        quantization_config=bnb_config,
-        device_map=device_map,
-        torch_dtype=torch.float16,
-        trust_remote_code=True,
-    )
+    model_kwargs: dict[str, Any] = {
+        "device_map": device_map,
+        "torch_dtype": torch.float16,
+        "trust_remote_code": True,
+    }
+    if load_in_4bit:
+        from transformers import BitsAndBytesConfig
+
+        model_kwargs["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,
+        )
+
+    model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
     model.config.use_cache = False
-    model = prepare_model_for_kbit_training(
-        model,
-        use_gradient_checkpointing=True,
-        gradient_checkpointing_kwargs={"use_reentrant": False},
-    )
+    if load_in_4bit:
+        from peft import prepare_model_for_kbit_training
+
+        model = prepare_model_for_kbit_training(
+            model,
+            use_gradient_checkpointing=True,
+            gradient_checkpointing_kwargs={"use_reentrant": False},
+        )
+    else:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.enable_input_require_grads()
 
     lora_cfg = cfg["lora"]
     peft_config = LoraConfig(
@@ -151,7 +160,7 @@ def train(
         save_steps=train_cfg["save_steps"],
         save_total_limit=2,
         fp16=train_cfg["fp16"],
-        optim="paged_adamw_8bit",
+        optim="paged_adamw_8bit" if load_in_4bit else "adamw_torch",
         ddp_find_unused_parameters=False if world_size > 1 else None,
         report_to="none",
         seed=train_cfg["seed"],

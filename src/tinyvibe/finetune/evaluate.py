@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 from peft import PeftModel
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 DEFAULT_PROMPTS = [
     "tối đi ăn lẩu ko",
@@ -63,14 +63,8 @@ def main() -> None:
 
     sys_prompt = f"Đang nhắn với: {args.partner}" if args.partner else None
     tokenizer = AutoTokenizer.from_pretrained(args.base_model, trust_remote_code=True)
-    bnb = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
-    )
     base = AutoModelForCausalLM.from_pretrained(
-        args.base_model, quantization_config=bnb, device_map="auto", torch_dtype=torch.float16, trust_remote_code=True
+        args.base_model, device_map="auto", torch_dtype=torch.float16, trust_remote_code=True
     )
     base.eval()
 
