@@ -47,29 +47,32 @@ def to_chatml_session(
     session: list[Message],
     me_name: str,
     system_prompt: str | None = None,
+    prefix_user_names: bool = False,
 ) -> dict | None:
     """Serialize a multi-turn session into ChatML format, or None if no valid pair exists."""
-    turns = [
-        {
-            "role": "assistant" if msg.sender == me_name else "user",
-            "content": msg.text,
-        }
-        for msg in session
-    ]
+    raw_turns = []
+    for msg in session:
+        is_me = msg.sender == me_name
+        role = "assistant" if is_me else "user"
+        content = f"{msg.sender}: {msg.text}" if (prefix_user_names and not is_me) else msg.text
+        if raw_turns and raw_turns[-1]["role"] == role:
+            raw_turns[-1]["content"] = f"{raw_turns[-1]['content']}\n{content}"
+        else:
+            raw_turns.append({"role": role, "content": content})
 
     # Ensure each training sample starts with a user prompt and ends with an assistant reply.
-    while turns and turns[0]["role"] != "user":
-        turns.pop(0)
-    while turns and turns[-1]["role"] != "assistant":
-        turns.pop()
+    while raw_turns and raw_turns[0]["role"] != "user":
+        raw_turns.pop(0)
+    while raw_turns and raw_turns[-1]["role"] != "assistant":
+        raw_turns.pop()
 
-    if len(turns) < 2:
+    if len(raw_turns) < 2:
         return None
 
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
-    messages.extend(turns)
+    messages.extend(raw_turns)
     return {"messages": messages}
 
 

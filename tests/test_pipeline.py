@@ -128,18 +128,48 @@ def test_run_pipeline_end_to_end(tmp_path: Path) -> None:
     }
     (raw_dir / "message_1.json").write_text(json.dumps(mock_thread), encoding="utf-8")
 
-    n_train, n_val = run_pipeline(raw_dir.parent.parent, out_dir, me_name="Nam", val_ratio=0.5)
-    assert n_train == 1
-    assert n_val == 1
+    counts = run_pipeline(raw_dir.parent.parent, out_dir, me_name="Nam", val_ratio=0.5)
+    assert counts == {"dm_train": 1, "dm_val": 1, "group_train": 0, "group_val": 0}
 
     all_rows = [
         json.loads(line)
-        for p in (out_dir / "train.jsonl", out_dir / "val.jsonl")
+        for p in (out_dir / "dm_train.jsonl", out_dir / "dm_val.jsonl")
         for line in p.read_text(encoding="utf-8").splitlines()
     ]
     assert len(all_rows) == 2
     assert any(m["content"] == "[ảnh]" for row in all_rows for m in row["messages"])
     assert len(process_thread({"thread_type": "RegularGroup", "messages": []}, me_name="Nam")) == 0
+
+
+def test_group_chat_prefix_and_separate_export(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "raw" / "inbox" / "group_1"
+    raw_dir.mkdir(parents=True)
+    out_dir = tmp_path / "processed"
+
+    group_thread = {
+        "title": _mojibake("Hội Lẩu"),
+        "participants": [{"name": "Nam"}, {"name": "Minh"}, {"name": "Lan"}],
+        "messages": [
+            {"sender_name": "Nam", "timestamp_ms": 3000, "content": "oke 7h"},
+            {"sender_name": "Lan", "timestamp_ms": 2000, "content": _mojibake("gửi bài tập")},
+            {"sender_name": "Minh", "timestamp_ms": 1000, "content": _mojibake("lẩu ko")},
+        ],
+    }
+    (raw_dir / "message_1.json").write_text(json.dumps(group_thread), encoding="utf-8")
+
+    counts = run_pipeline(
+        raw_dir.parent.parent,
+        out_dir,
+        me_name="Nam",
+        val_ratio=0.0,
+        allow_groups=True,
+        include_partner=True,
+    )
+    assert counts["group_train"] == 1
+    row = json.loads((out_dir / "group_train.jsonl").read_text(encoding="utf-8").strip())
+    assert row["messages"][0] == {"role": "system", "content": "Đang nhắn trong nhóm: Hội Lẩu"}
+    assert row["messages"][1] == {"role": "user", "content": "Minh: lẩu ko\nLan: gửi bài tập"}
+    assert row["messages"][2] == {"role": "assistant", "content": "oke 7h"}
 
 
 def test_chunk_session_and_include_partner() -> None:

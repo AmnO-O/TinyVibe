@@ -85,18 +85,32 @@ def extract_message(raw_msg: dict) -> Message | None:
     return Message(sender=sender, timestamp_ms=timestamp_ms, text=text)
 
 
+def is_group_thread(thread_data: dict) -> bool:
+    """Return True if the Messenger thread is a multi-person group chat."""
+    thread_type = thread_data.get("thread_type")
+    if thread_type is not None and thread_type != "Regular":
+        return True
+    participants = thread_data.get("participants")
+    return isinstance(participants, list) and len(participants) > 2
+
+
 def should_keep_thread(
     thread_data: dict,
     allowed_threads: set[str] | None = None,
     allow_groups: bool = False,
+    max_group_participants: int | None = None,
 ) -> bool:
-    """Filter out group chats (by default) and apply optional thread title allowlist."""
-    if not allow_groups:
-        thread_type = thread_data.get("thread_type")
-        if thread_type is not None and thread_type != "Regular":
+    """Filter out group chats (or oversized groups) and apply optional thread allowlist."""
+    if is_group_thread(thread_data):
+        if not allow_groups:
             return False
         participants = thread_data.get("participants")
-        if isinstance(participants, list) and len(participants) > 2:
+        if (
+            max_group_participants is not None
+            and max_group_participants > 0
+            and isinstance(participants, list)
+            and len(participants) > max_group_participants
+        ):
             return False
 
     if allowed_threads is not None:
