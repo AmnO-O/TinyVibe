@@ -33,6 +33,7 @@ Track quantitative metrics and qualitative texting "vibe" checks across training
 | --- | --- | --- | --- | --- | --- |
 | `base` | `fp16` | `-` | `-` | `4.1171` | `61.3785` |
 | `tinyvibe-lora-v8` | `fp16` (LoRA `fp32`) | `16 / 32` | `20m 31s` (`294` steps) | `2.8469` | `17.2338` |
+| `tinyvibe-lora-v9` | `fp16` (DM-only, `lr=1e-4`) | `16 / 32` | `15m 23s` (`192` steps) | `2.9080` | `18.3204` |
 
 ### Qualitative Vibe Comparison (Anonymized)
 

@@ -3,7 +3,25 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from pathlib import Path
+
+_PRETOKENIZE_RE = re.compile(r" ?\S+|\s+")
+
+
+def _merge_pair(seq: list[int] | tuple[int, ...], p0: int, p1: int, new_id: int) -> list[int]:
+    merged: list[int] = []
+    i = 0
+    n = len(seq)
+    while i < n:
+        if i < n - 1 and seq[i] == p0 and seq[i + 1] == p1:
+            merged.append(new_id)
+            i += 2
+        else:
+            merged.append(seq[i])
+            i += 1
+    return merged
 
 
 class ByteBPETokenizer:
@@ -17,37 +35,74 @@ class ByteBPETokenizer:
         self.special_token_ids: dict[str, int] = {}
 
     def train(self, texts: list[str], vocab_size: int = 4096) -> None:
-        """Learn BPE merge rules from raw UTF-8 texts until vocab_size is reached.
+        """Learn BPE merge rules from raw UTF-8 texts until vocab_size is reached."""
+        self.merges = {}
+        self.vocab = {i: bytes([i]) for i in range(256)}
+        self.special_token_ids = {}
+        min_vocab = 256 + len(self.special_tokens)
 
-        TODO:
-        1. Encode each text into a list of byte IDs (0..255).
-        2. Repeat (vocab_size - 256 - len(special_tokens)) times:
-           - Count adjacent pair frequencies across all sequences.
-           - Pick the most frequent pair (p0, p1) and assign new_id.
-           - Record merges[(p0, p1)] = new_id and vocab[new_id] = vocab[p0] + vocab[p1].
-           - Replace all occurrences of (p0, p1) with new_id.
-        3. Register special_tokens at the end of self.vocab / self.special_token_ids.
-        """
-        raise NotImplementedError("Implement ByteBPETokenizer.train()")
+        if vocab_size < min_vocab:
+            raise ValueError("vocab_size must be at least 256 + len(special_tokens).")
+
+        chunk_counts: Counter[tuple[int, ...]] = Counter()
+        for text in texts:
+            for chunk in _PRETOKENIZE_RE.findall(text):
+                chunk_counts[tuple(chunk.encode("utf-8"))] += 1
+
+        num_merges = vocab_size - min_vocab
+        for step in range(num_merges):
+            pair_counts: Counter[tuple[int, int]] = Counter()
+            for seq, freq in chunk_counts.items():
+                for i in range(len(seq) - 1):
+                    pair_counts[(seq[i], seq[i + 1])] += freq
+
+            if not pair_counts:
+                break
+
+            best_pair = max(
+                pair_counts.keys(),
+                key=lambda p: (pair_counts[p], self.vocab[p[0]], self.vocab[p[1]]),
+            )
+            new_id = 256 + step
+            p0, p1 = best_pair
+            self.vocab[new_id] = self.vocab[p0] + self.vocab[p1]
+            self.merges[best_pair] = new_id
+
+            new_chunk_counts: Counter[tuple[int, ...]] = Counter()
+            for seq, freq in chunk_counts.items():
+                new_chunk_counts[tuple(_merge_pair(seq, p0, p1, new_id))] += freq
+            chunk_counts = new_chunk_counts
+
+        next_id = len(self.vocab)
+        for token in self.special_tokens:
+            self.vocab[next_id] = token.encode("utf-8")
+            self.special_token_ids[token] = next_id
+            next_id += 1
+
+    def _encode_chunk(self, chunk: str) -> list[int]:
+        ids = list(chunk.encode("utf-8"))
+        while len(ids) >= 2:
+            best_pair = min(
+                ((ids[i], ids[i + 1]) for i in range(len(ids) - 1)),
+                key=lambda p: self.merges.get(p, float("inf")),
+            )
+            if best_pair not in self.merges:
+                break
+            ids = _merge_pair(ids, best_pair[0], best_pair[1], self.merges[best_pair])
+        return ids
 
     def encode(self, text: str) -> list[int]:
-        """Encode a string into token IDs using learned BPE merges.
-
-        TODO:
-        1. Convert text to UTF-8 byte IDs (0..255).
-        2. Iteratively merge the pair with the lowest rank (earliest learned in self.merges)
-           until no mergeable pair remains.
-        """
-        raise NotImplementedError("Implement ByteBPETokenizer.encode()")
+        """Encode a string into token IDs using learned BPE merges."""
+        if not text:
+            return []
+        out: list[int] = []
+        for chunk in _PRETOKENIZE_RE.findall(text):
+            out.extend(self._encode_chunk(chunk))
+        return out
 
     def decode(self, ids: list[int]) -> str:
-        """Decode token IDs back into a UTF-8 string in O(1) per token via self.vocab.
-
-        TODO:
-        1. Concatenate self.vocab[i] for each id in ids (skipping or rendering special tokens).
-        2. Decode combined bytes with .decode('utf-8', errors='replace').
-        """
-        raise NotImplementedError("Implement ByteBPETokenizer.decode()")
+        """Decode token IDs back into a UTF-8 string in O(1) per token via self.vocab."""
+        return b"".join(self.vocab[tid] for tid in ids).decode("utf-8", errors="replace")
 
     def save(self, path: Path) -> None:
         """Save merges and special tokens to a JSON file."""
