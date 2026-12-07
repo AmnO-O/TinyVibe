@@ -102,7 +102,7 @@ def train(
 
     local_rank = int(os.environ.get("LOCAL_RANK", 0))
     world_size = int(os.environ.get("WORLD_SIZE", 1))
-    device_map: dict[str, int] | str = {"": local_rank} if torch.cuda.is_available() else "auto"
+    device_map: dict[str, str] | str = {"": f"cuda:{local_rank}"} if torch.cuda.is_available() else "auto"
     load_in_4bit: bool = cfg.get("load_in_4bit", False)
 
     model_kwargs: dict[str, Any] = {
