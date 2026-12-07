@@ -144,6 +144,9 @@ def train(
         task_type="CAUSAL_LM",
     )
     model = get_peft_model(model, peft_config)
+    for param in model.parameters():
+        if param.requires_grad:
+            param.data = param.data.float()
     model.print_trainable_parameters()
 
     args = TrainingArguments(

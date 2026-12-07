@@ -1,5 +1,5 @@
 model_id: "Qwen/Qwen3.5-0.8B"
-max_seq_len: 1024
+max_seq_len: 512
 enable_thinking: false
 load_in_4bit: false
 
@@ -21,9 +21,9 @@ lora:
 
 training:
   output_dir: "outputs/tinyvibe-qwen3.5-0.8b-lora"
-  num_train_epochs: 3
-  per_device_train_batch_size: 2
-  gradient_accumulation_steps: 8
+  num_train_epochs: 2
+  per_device_train_batch_size: 4
+  gradient_accumulation_steps: 2
   learning_rate: 2.0e-4
   warmup_ratio: 0.05
   logging_steps: 20
