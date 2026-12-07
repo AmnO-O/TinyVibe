@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -154,6 +156,7 @@ def train(
         warmup_ratio=train_cfg["warmup_ratio"],
         lr_scheduler_type="cosine",
         logging_steps=train_cfg["logging_steps"],
+        logging_first_step=True,
         eval_strategy="steps" if len(val_ds) > 0 else "no",
         eval_steps=train_cfg["eval_steps"],
         save_strategy="steps",
@@ -177,7 +180,44 @@ def train(
     if trainer.is_world_process_zero():
         model.save_pretrained(out_dir)
         tokenizer.save_pretrained(out_dir)
-        print(f"Saved LoRA adapter to {out_dir}")
+        _save_training_logs(trainer.state.log_history, Path(out_dir))
+        print(f"Saved LoRA adapter and logs to {out_dir}")
+
+
+def _save_training_logs(log_history: list[dict[str, Any]], out_dir: Path) -> None:
+    """Persist log_history JSON (with perplexity) and a loss curve PNG if matplotlib is available."""
+    enriched = []
+    for entry in log_history:
+        row = dict(entry)
+        if "eval_loss" in row:
+            row["eval_perplexity"] = round(math.exp(min(row["eval_loss"], 20.0)), 4)
+        enriched.append(row)
+    (out_dir / "training_log.json").write_text(
+        json.dumps(enriched, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
+
+    train_pts = [(e["step"], e["loss"]) for e in enriched if "loss" in e and "step" in e]
+    eval_pts = [(e["step"], e["eval_loss"]) for e in enriched if "eval_loss" in e and "step" in e]
+    if not train_pts:
+        return
+
+    plt.figure(figsize=(8, 4.5))
+    plt.plot([p[0] for p in train_pts], [p[1] for p in train_pts], label="train_loss")
+    if eval_pts:
+        plt.plot([p[0] for p in eval_pts], [p[1] for p in eval_pts], marker="o", label="eval_loss")
+    plt.xlabel("Step")
+    plt.ylabel("Cross-Entropy Loss (Assistant-Only)")
+    plt.title("TinyVibe Training & Validation Loss")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(out_dir / "loss_curve.png", dpi=150)
+    plt.close()
 
 
 def main() -> None:
