@@ -16,8 +16,8 @@ def test_build_messages_includes_partner_and_history() -> None:
         {"role": "user", "content": "alo"},
         {"role": "assistant", "content": "sao m"},
     ]
-    msgs = build_messages("tối lẩu ko", history=history, partner="Minh")
-    assert msgs[0] == {"role": "system", "content": "Đang nhắn với: Minh"}
+    msgs = build_messages("tối lẩu ko", history=history, partner="Minh", partner_memory="bạn thân")
+    assert msgs[0] == {"role": "system", "content": "Đang nhắn với: Minh\nThông tin: bạn thân"}
     assert msgs[1:] == [
         {"role": "user", "content": "alo"},
         {"role": "assistant", "content": "sao m"},

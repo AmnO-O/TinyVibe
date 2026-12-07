@@ -25,6 +25,7 @@ def build_messages(
     user_text: str,
     history: list[dict[str, str]] | None = None,
     partner: str | None = None,
+    partner_memory: str | None = None,
     system_prompt: str | None = None,
 ) -> list[dict[str, str]]:
     """Build ChatML message list with optional partner context and multi-turn history."""
@@ -32,6 +33,8 @@ def build_messages(
     sys_parts = [system_prompt] if system_prompt else []
     if partner and partner.strip():
         sys_parts.append(f"Đang nhắn với: {partner.strip()}")
+    if partner_memory and partner_memory.strip():
+        sys_parts.append(f"Thông tin: {partner_memory.strip()}")
     if sys_parts:
         messages.append({"role": "system", "content": "\n".join(sys_parts)})
     if history:
@@ -66,11 +69,14 @@ class TinyVibeEngine:
         user_text: str,
         history: list[dict[str, str]] | None = None,
         partner: str | None = None,
+        partner_memory: str | None = None,
         max_new_tokens: int = 80,
         temperature: float = 0.7,
     ) -> tuple[str, float]:
         """Generate a single reply and return (text, tokens_per_second)."""
-        messages = build_messages(user_text, history=history, partner=partner)
+        messages = build_messages(
+            user_text, history=history, partner=partner, partner_memory=partner_memory
+        )
         try:
             prompt = self.tokenizer.apply_chat_template(
                 messages,

@@ -21,13 +21,17 @@ def _build_system_prompt(
     system_prompt: str | None,
     include_partner: bool,
     is_group: bool,
+    partner_memories: dict[str, str] | None = None,
 ) -> str | None:
     parts = [system_prompt] if system_prompt else []
-    if include_partner:
-        partner = fix_encoding(thread_data.get("title", "")).strip()
-        if partner and partner != "Facebook User":
-            label = "Đang nhắn trong nhóm" if is_group else "Đang nhắn với"
-            parts.append(f"{label}: {partner}")
+    partner = fix_encoding(thread_data.get("title", "")).strip()
+    if include_partner and partner and partner != "Facebook User":
+        label = "Đang nhắn trong nhóm" if is_group else "Đang nhắn với"
+        parts.append(f"{label}: {partner}")
+    if partner_memories and partner in partner_memories:
+        note = partner_memories[partner].strip()
+        if note:
+            parts.append(f"Thông tin: {note}")
     return "\n".join(parts) if parts else None
 
 
@@ -43,6 +47,7 @@ def process_thread(
     overlap_turns: int = 4,
     system_prompt: str | None = None,
     include_partner: bool = False,
+    partner_memories: dict[str, str] | None = None,
 ) -> list[dict]:
     """Run all pipeline filters and formatters on a single Messenger thread dict."""
     if not should_keep_thread(
@@ -58,7 +63,9 @@ def process_thread(
     cleaned = [m for raw in raw_messages if (m := extract_message(raw)) is not None]
     turns = merge_turns(cleaned, max_gap_ms=max_gap_ms)
     sessions = split_sessions(turns, session_gap_ms=session_gap_ms)
-    effective_prompt = _build_system_prompt(thread_data, system_prompt, include_partner, is_group)
+    effective_prompt = _build_system_prompt(
+        thread_data, system_prompt, include_partner, is_group, partner_memories
+    )
 
     samples = []
     for session in sessions:
@@ -93,6 +100,7 @@ def run_pipeline(
     overlap_turns: int = 4,
     system_prompt: str | None = None,
     include_partner: bool = False,
+    partner_memories: dict[str, str] | None = None,
 ) -> dict[str, int]:
     """Process all message_*.json files and write separate DM and Group JSONL files."""
     dm_samples: list[dict] = []
@@ -110,6 +118,7 @@ def run_pipeline(
             overlap_turns=overlap_turns,
             system_prompt=system_prompt,
             include_partner=include_partner,
+            partner_memories=partner_memories,
         )
         if is_group_thread(thread_data):
             group_samples.extend(rows)
@@ -145,6 +154,7 @@ def main() -> None:
     parser.add_argument("--allow-groups", action="store_true", help="Also export group chats to group_*.jsonl.")
     parser.add_argument("--max-group-size", type=int, default=15, help="Max participants for group chats (0=unlimited).")
     parser.add_argument("--include-partner", action="store_true", help="Add partner/group name to system prompt.")
+    parser.add_argument("--memory-file", type=Path, default=None, help="Optional JSON mapping partner name -> note.")
     parser.add_argument("--max-turns", type=int, default=16, help="Max turns per chunked session.")
     parser.add_argument("--overlap-turns", type=int, default=4, help="Overlapping turns between chunks.")
     parser.add_argument("--threads", nargs="*", default=None, help="Optional list of allowed thread titles.")
@@ -152,6 +162,7 @@ def main() -> None:
 
     allowed = set(args.threads) if args.threads else None
     max_group = args.max_group_size if args.max_group_size > 0 else None
+    memories = json.loads(args.memory_file.read_text(encoding="utf-8")) if args.memory_file else None
     counts = run_pipeline(
         input_dir=args.input,
         output_dir=args.output,
@@ -163,6 +174,7 @@ def main() -> None:
         max_turns=args.max_turns,
         overlap_turns=args.overlap_turns,
         include_partner=args.include_partner,
+        partner_memories=memories,
     )
     print(
         f"Done -> {args.output}: "

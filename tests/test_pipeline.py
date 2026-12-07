@@ -196,5 +196,13 @@ def test_chunk_session_and_include_partner() -> None:
             {"sender_name": _mojibake("Minh Anh"), "timestamp_ms": 1000, "content": "đi ko"},
         ],
     }
-    samples = process_thread(thread, me_name="Nam", include_partner=True)
-    assert samples[0]["messages"][0] == {"role": "system", "content": "Đang nhắn với: Minh Anh"}
+    samples = process_thread(
+        thread,
+        me_name="Nam",
+        include_partner=True,
+        partner_memories={"Minh Anh": "bạn thân cùng lớp"},
+    )
+    assert samples[0]["messages"][0] == {
+        "role": "system",
+        "content": "Đang nhắn với: Minh Anh\nThông tin: bạn thân cùng lớp",
+    }
