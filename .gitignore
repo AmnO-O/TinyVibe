@@ -1,0 +1,28 @@
+# Private chat data & outputs (NEVER commit personal logs)
+data/
+
+# Model weights & checkpoints
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.gguf
+checkpoints/
+outputs/
+
+# Secrets & environment
+.env
+.env.*
+.venv/
+venv/
+
+# Python / build / test artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
